@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Pemantauan E-Tutor OUM Batu Pahat (Cloud)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f1f5f9; }
+        input[type="number"]::-webkit-inner-spin-button, 
+        input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+        .loading-overlay { position: fixed; inset: 0; background: rgba(255,255,255,0.8); z-index: 9999; display: flex; items-center: center; justify-content: center; }
+        @media print {
+            .no-print { display: none; }
+            body { background-color: white; padding: 0; }
+            .kpi-input { border: none !important; background: transparent !important; }
+            .date-input { border: none !important; appearance: none; -moz-appearance: none; -webkit-appearance: none; }
+        }
+    </style>
+</head>
+<body class="p-4 md:p-6">
+    <div id="loading" class="loading-overlay">
+        <div class="text-center">
+            <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-900 mx-auto"></div>
+            <p class="mt-4 font-bold text-blue-900">Menghubungkan ke Cloud...</p>
+        </div>
+    </div>
+
+    <div id="app" class="max-w-7xl mx-auto">
+        <!-- Header & Semester Selection -->
+        <header class="mb-8 flex flex-col md:flex-row justify-between items-start md:items-center bg-white p-6 rounded-2xl shadow-sm border border-gray-200 no-print">
+            <div class="mb-4 md:mb-0">
+                <h1 class="text-2xl font-extrabold text-blue-900 tracking-tight">SISTEM PEMANTAUAN E-TUTOR</h1>
+                <p class="text-blue-600 font-medium">OUM Batu Pahat • Cloud Storage Active (2025 - 2033)</p>
+            </div>
+            
+            <div class="flex flex-wrap gap-3 items-center">
+                <div id="sync-status" class="text-[10px] bg-green-100 text-green-700 px-2 py-1 rounded-full font-bold">SENTIASA DISIMPAN</div>
+                <div class="flex flex-col">
+                    <label class="text-[10px] uppercase font-bold text-gray-400 ml-1">Tahun</label>
+                    <select id="select-year" onchange="changePeriod()" class="border rounded-lg px-3 py-2 bg-gray-50 font-semibold"></select>
+                </div>
+                <div class="flex flex-col">
+                    <label class="text-[10px] uppercase font-bold text-gray-400 ml-1">Semester</label>
+                    <select id="select-semester" onchange="changePeriod()" class="border rounded-lg px-3 py-2 bg-gray-50 font-semibold">
+                        <option value="Jan">Januari</option>
+                        <option value="Mei">Mei</option>
+                        <option value="Sept">September</option>
+                    </select>
+                </div>
+            </div>
+        </header>
+
+        <!-- Navigation -->
+        <nav class="flex space-x-2 mb-6 no-print overflow-x-auto pb-2">
+            <button onclick="switchTab('dashboard')" id="btn-dashboard" class="tab-btn px-6 py-2 rounded-full font-bold transition bg-blue-600 text-white">Dashboard</button>
+            <button onclick="switchTab('tutors')" id="btn-tutors" class="tab-btn px-6 py-2 rounded-full font-bold transition text-gray-600 hover:bg-white">Pengurusan Tutor</button>
+            <button onclick="switchTab('monitoring')" id="btn-monitoring" class="tab-btn px-6 py-2 rounded-full font-bold transition text-gray-600 hover:bg-white">Pemantauan Kelas</button>
+        </nav>
+
+        <!-- DASHBOARD -->
+        <section id="tab-dashboard" class="space-y-6">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex items-center space-x-4">
+                    <div class="p-3 bg-blue-100 text-blue-600 rounded-xl font-bold">T</div>
+                    <div><h3 class="text-gray-400 text-xs font-bold uppercase">Jumlah Tutor</h3><p id="stat-tutors" class="text-3xl font-black">0</p></div>
+                </div>
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex items-center space-x-4">
+                    <div class="p-3 bg-green-100 text-green-600 rounded-xl font-bold">K</div>
+                    <div><h3 class="text-gray-400 text-xs font-bold uppercase">Semester</h3><p id="stat-current-sem" class="text-xl font-black">-</p></div>
+                </div>
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex items-center space-x-4">
+                    <div class="p-3 bg-purple-100 text-purple-600 rounded-xl font-bold">Y</div>
+                    <div><h3 class="text-gray-400 text-xs font-bold uppercase">Tahun Aktif</h3><p id="stat-current-year" class="text-xl font-black">-</p></div>
+                </div>
+            </div>
+            <div class="bg-blue-900 p-8 rounded-3xl text-white">
+                <h2 class="text-2xl font-bold mb-2">Penyimpanan Cloud Aktif</h2>
+                <p class="text-blue-200">Semua perubahan data anda akan disimpan secara automatik ke pangkalan data awan. Anda tidak perlu lagi melakukan backup manual setiap masa.</p>
+            </div>
+        </section>
+
+        <!-- TUTOR LIST -->
+        <section id="tab-tutors" class="hidden space-y-6">
+            <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-200">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-xl font-bold text-blue-900">Senarai Tutor</h2>
+                    <button onclick="openTutorModal()" class="bg-blue-600 text-white px-5 py-2 rounded-xl font-bold text-sm hover:bg-blue-700 transition">+ Daftar Tutor</button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm text-left border-collapse">
+                        <thead>
+                            <tr class="text-gray-400 border-b">
+                                <th class="p-4 uppercase tracking-wider text-[10px]">Tutor</th>
+                                <th class="p-4 uppercase tracking-wider text-[10px]">Kod Kursus</th>
+                                <th class="p-4 uppercase tracking-wider text-[10px]">Tindakan</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tutor-table-body" class="divide-y divide-gray-50"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- MONITORING -->
+        <section id="tab-monitoring" class="hidden space-y-6">
+            <div class="no-print">
+                <select id="select-tutor-monitor" onchange="loadMonitoringData()" class="w-full md:w-1/3 border-2 border-blue-100 p-3 rounded-xl font-bold text-blue-900 shadow-sm outline-none">
+                    <option value="">Pilih Tutor...</option>
+                </select>
+            </div>
+
+            <div id="monitoring-content" class="hidden space-y-8">
+                <!-- Session Table -->
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-200 overflow-x-auto">
+                    <div class="flex flex-col md:flex-row justify-between md:items-center mb-6 gap-2">
+                        <div>
+                            <h2 id="monitor-tutor-name" class="text-2xl font-black text-blue-900 leading-tight"></h2>
+                            <p id="monitor-course-code" class="text-blue-500 font-bold uppercase tracking-widest text-xs"></p>
+                        </div>
+                        <button onclick="window.print()" class="bg-blue-50 text-blue-700 px-4 py-2 rounded-lg font-bold text-xs no-print hover:bg-blue-100">Cetak Laporan</button>
+                    </div>
+
+                    <table class="w-full text-[10px] text-left border-collapse border border-gray-100">
+                        <thead class="bg-gray-50 text-gray-500 font-bold uppercase">
+                            <tr>
+                                <th class="border p-2">ET</th>
+                                <th class="border p-2">Tarikh Mula</th>
+                                <th class="border p-2">Tarikh Tamat</th>
+                                <th class="border p-2">Live Link</th>
+                                <th class="border p-2 text-center">Live?</th>
+                                <th class="border p-2">Recording Link</th>
+                                <th class="border p-2 text-center">Rec?</th>
+                                <th class="border p-2 text-center bg-red-50">Tangguh?</th>
+                                <th class="border p-2 text-center bg-green-50">Ganti?</th>
+                            </tr>
+                        </thead>
+                        <tbody id="monitoring-table-body"></tbody>
+                    </table>
+                </div>
+
+                <!-- KPI TABLES -->
+                <div class="grid grid-cols-1 gap-6">
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-200">
+                        <h3 class="font-black text-blue-900 mb-4 uppercase tracking-tighter">1) KPI Kelas</h3>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-xs text-left border-collapse border border-gray-200">
+                                <thead class="bg-gray-800 text-white">
+                                    <tr>
+                                        <th class="border p-3 uppercase">Tutorial</th>
+                                        <th class="border p-3 text-center uppercase">Jumlah Penundaan</th>
+                                        <th class="border p-3 text-center uppercase">Tanpa Penundaan</th>
+                                        <th class="border p-3 text-center uppercase">Ikut Jadual</th>
+                                        <th class="border p-3 text-center uppercase bg-blue-700">% Tepat Masa</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td class="border p-3 font-bold">e-Tutorial 1 - 10</td>
+                                        <td class="border p-1"><input type="number" id="kpi1-delay" class="kpi-input w-full p-2 text-center bg-gray-50" oninput="debouncedSaveKPI()"></td>
+                                        <td class="border p-1"><input type="number" id="kpi1-ontime" class="kpi-input w-full p-2 text-center bg-gray-50" oninput="debouncedSaveKPI()"></td>
+                                        <td class="border p-1"><input type="number" id="kpi1-total" class="kpi-input w-full p-2 text-center bg-gray-50" oninput="debouncedSaveKPI()"></td>
+                                        <td class="border p-1"><input type="text" id="kpi1-pct" class="kpi-input w-full p-2 text-center font-black bg-blue-50" oninput="debouncedSaveKPI()"></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-200">
+                        <h3 class="font-black text-blue-900 mb-4 uppercase tracking-tighter">2) KPI Ganti</h3>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-xs text-left border-collapse border border-gray-200">
+                                <thead class="bg-gray-800 text-white">
+                                    <tr>
+                                        <th class="border p-3 uppercase">Tutorial</th>
+                                        <th class="border p-3 text-center uppercase">Jumlah Penundaan</th>
+                                        <th class="border p-3 text-center uppercase">Kelas Ganti</th>
+                                        <th class="border p-3 text-center uppercase">Keseluruhan</th>
+                                        <th class="border p-3 text-center uppercase bg-green-700">% Penggantian</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td class="border p-3 font-bold">e-Tutorial 1 - 10</td>
+                                        <td class="border p-1"><input type="number" id="kpi2-delay" class="kpi-input w-full p-2 text-center bg-gray-50" oninput="debouncedSaveKPI()"></td>
+                                        <td class="border p-1"><input type="number" id="kpi2-replace" class="kpi-input w-full p-2 text-center bg-gray-50" oninput="debouncedSaveKPI()"></td>
+                                        <td class="border p-1"><input type="number" id="kpi2-total" class="kpi-input w-full p-2 text-center bg-gray-50" oninput="debouncedSaveKPI()"></td>
+                                        <td class="border p-1"><input type="text" id="kpi2-pct" class="kpi-input w-full p-2 text-center font-black bg-green-50" oninput="debouncedSaveKPI()"></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="monitoring-empty" class="text-center py-20 text-gray-400 bg-white rounded-2xl border-2 border-dashed">
+                Sila pilih nama tutor di atas.
+            </div>
+        </section>
+
+        <!-- Tutor Modal -->
+        <div id="tutor-modal" class="fixed inset-0 bg-blue-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4 z-50 no-print">
+            <div class="bg-white rounded-3xl p-8 w-full max-w-md shadow-2xl">
+                <h3 id="modal-title" class="text-2xl font-black text-blue-900 mb-6">Daftar Tutor</h3>
+                <form id="tutor-form" onsubmit="saveTutor(event)" class="space-y-4">
+                    <input type="hidden" id="edit-tutor-id">
+                    <div>
+                        <label class="block text-[10px] font-bold text-gray-400 uppercase mb-1">Nama Penuh</label>
+                        <input type="text" id="tutor-name" required class="w-full bg-gray-50 border-0 rounded-xl p-3 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-gray-400 uppercase mb-1">Kod Kursus</label>
+                        <input type="text" id="tutor-course" required class="w-full bg-gray-50 border-0 rounded-xl p-3 outline-none">
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-[10px] font-bold text-gray-400 uppercase mb-1">Tutor ID</label>
+                            <input type="text" id="tutor-id-num" required class="w-full bg-gray-50 border-0 rounded-xl p-3 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-gray-400 uppercase mb-1">No Tel</label>
+                            <input type="text" id="tutor-phone" class="w-full bg-gray-50 border-0 rounded-xl p-3 outline-none">
+                        </div>
+                    </div>
+                    <div class="flex justify-end space-x-3 pt-6">
+                        <button type="button" onclick="closeTutorModal()" class="px-6 py-3 font-bold text-gray-400">Batal</button>
+                        <button type="submit" class="px-8 py-3 bg-blue-600 text-white rounded-2xl font-black">Simpan</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDK -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, collection, onSnapshot, query, where } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Firebase Configuration
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'oum-bp-monitoring';
+
+        let currentUser = null;
+        let allTutors = [];
+        let currentYear = new Date().getFullYear();
+        let currentSem = "Jan";
+
+        // Initialization
+        const initAuth = async () => {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (err) {
+                console.error("Auth Error:", err);
+            }
+        };
+
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                currentUser = user;
+                document.getElementById('loading').style.display = 'none';
+                startListening();
+            } else {
+                initAuth();
+            }
+        });
+
+        // UI Helpers
+        window.switchTab = (tabId) => {
+            document.querySelectorAll('section').forEach(s => s.classList.add('hidden'));
+            document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+            document.querySelectorAll('.tab-btn').forEach(b => {
+                b.classList.remove('bg-blue-600', 'text-white');
+                b.classList.add('text-gray-600', 'hover:bg-white');
+            });
+            const btn = document.getElementById(`btn-${tabId}`);
+            btn.classList.add('bg-blue-600', 'text-white');
+            btn.classList.remove('text-gray-600', 'hover:bg-white');
+            if (tabId === 'dashboard') updateDashboard();
+        };
+
+        window.changePeriod = () => {
+            currentYear = document.getElementById('select-year').value;
+            currentSem = document.getElementById('select-semester').value;
+            renderTutors();
+            populateTutorDropdown();
+            updateDashboard();
+            document.getElementById('monitoring-content').classList.add('hidden');
+            document.getElementById('monitoring-empty').classList.remove('hidden');
+        };
+
+        // Database Listeners
+        function startListening() {
+            const tutorsCol = collection(db, 'artifacts', appId, 'public', 'data', 'tutors');
+            onSnapshot(tutorsCol, (snapshot) => {
+                allTutors = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                renderTutors();
+                populateTutorDropdown();
+                updateDashboard();
+            }, (error) => console.error("Firestore Listen Error:", error));
+        }
+
+        function renderTutors() {
+            const periodKey = `${currentYear}-${currentSem}`;
+            const tutors = allTutors.filter(t => t.period === periodKey);
+            const tbody = document.getElementById('tutor-table-body');
+            tbody.innerHTML = tutors.map(t => `
+                <tr class="hover:bg-blue-50/50">
+                    <td class="p-4">
+                        <p class="font-bold text-gray-900">${t.name}</p>
+                        <p class="text-[9px] text-gray-400 font-bold uppercase">ID: ${t.tutorId}</p>
+                    </td>
+                    <td class="p-4 font-bold text-blue-600">${t.course}</td>
+                    <td class="p-4 text-center">
+                        <button onclick="editTutor('${t.id}')" class="text-blue-600 font-bold text-xs mr-2">Edit</button>
+                    </td>
+                </tr>
+            `).join('');
+            if (tutors.length === 0) tbody.innerHTML = `<tr><td colspan="3" class="p-10 text-center text-gray-300 italic">Tiada tutor untuk semester ini.</td></tr>`;
+        }
+
+        window.saveTutor = async (e) => {
+            e.preventDefault();
+            if (!currentUser) return;
+            const id = document.getElementById('edit-tutor-id').value || Date.now().toString();
+            const periodKey = `${currentYear}-${currentSem}`;
+            
+            const existingTutor = allTutors.find(t => t.id === id) || {};
+
+            const tutorData = {
+                id: id,
+                period: periodKey,
+                name: document.getElementById('tutor-name').value.toUpperCase(),
+                course: document.getElementById('tutor-course').value.toUpperCase(),
+                tutorId: document.getElementById('tutor-id-num').value.toUpperCase(),
+                phone: document.getElementById('tutor-phone').value,
+                sessions: existingTutor.sessions || Array.from({length: 10}, (_, i) => ({
+                    et: `eTutorial ${i+1}`,
+                    startDate: '', endDate: '', liveLink: '', isLiveDone: false,
+                    recordingLink: '', isRecordingDone: false,
+                    isDelayed: false, isReplaced: false
+                })),
+                manualKPI: existingTutor.manualKPI || {}
+            };
+
+            const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'tutors', id);
+            await setDoc(docRef, tutorData);
+            window.closeTutorModal();
+        };
+
+        window.updateSession = async (tutorId, idx, field, value) => {
+            const tutor = allTutors.find(t => t.id === tutorId);
+            if (!tutor) return;
+            tutor.sessions[idx][field] = value;
+            const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'tutors', tutorId);
+            await setDoc(docRef, tutor);
+        };
+
+        let kpiTimeout;
+        window.debouncedSaveKPI = () => {
+            clearTimeout(kpiTimeout);
+            kpiTimeout = setTimeout(saveManualKPI, 1000);
+        };
+
+        async function saveManualKPI() {
+            const id = document.getElementById('select-tutor-monitor').value;
+            const tutor = allTutors.find(t => t.id === id);
+            if (!tutor) return;
+
+            tutor.manualKPI = {
+                kpi1_delay: document.getElementById('kpi1-delay').value,
+                kpi1_ontime: document.getElementById('kpi1-ontime').value,
+                kpi1_total: document.getElementById('kpi1-total').value,
+                kpi1_pct: document.getElementById('kpi1-pct').value,
+                kpi2_delay: document.getElementById('kpi2-delay').value,
+                kpi2_replace: document.getElementById('kpi2-replace').value,
+                kpi2_total: document.getElementById('kpi2-total').value,
+                kpi2_pct: document.getElementById('kpi2-pct').value,
+            };
+
+            const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'tutors', id);
+            await setDoc(docRef, tutor);
+            showStatus("TERSALIN");
+        }
+
+        function showStatus(text) {
+            const el = document.getElementById('sync-status');
+            el.innerText = text;
+            setTimeout(() => el.innerText = "SENTIASA DISIMPAN", 2000);
+        }
+
+        window.loadMonitoringData = () => {
+            const id = document.getElementById('select-tutor-monitor').value;
+            const content = document.getElementById('monitoring-content');
+            const empty = document.getElementById('monitoring-empty');
+            
+            if (!id) {
+                content.classList.add('hidden');
+                empty.classList.remove('hidden');
+                return;
+            }
+
+            content.classList.remove('hidden');
+            empty.classList.add('hidden');
+
+            const t = allTutors.find(t => t.id === id);
+            document.getElementById('monitor-tutor-name').innerText = t.name;
+            document.getElementById('monitor-course-code').innerText = `KURSUS: ${t.course}`;
+
+            const tbody = document.getElementById('monitoring-table-body');
+            tbody.innerHTML = t.sessions.map((s, idx) => `
+                <tr class="${s.isDelayed ? 'bg-red-50' : ''} ${s.isReplaced ? 'bg-green-50' : ''}">
+                    <td class="border p-2 font-bold">${s.et}</td>
+                    <td class="border p-1"><input type="datetime-local" value="${s.startDate || ''}" onchange="updateSession('${id}', ${idx}, 'startDate', this.value)" class="date-input w-full bg-transparent p-1 outline-none text-[9px]"></td>
+                    <td class="border p-1"><input type="datetime-local" value="${s.endDate || ''}" onchange="updateSession('${id}', ${idx}, 'endDate', this.value)" class="date-input w-full bg-transparent p-1 outline-none text-[9px]"></td>
+                    <td class="border p-1"><input type="text" value="${s.liveLink || ''}" onchange="updateSession('${id}', ${idx}, 'liveLink', this.value)" class="w-full bg-transparent p-1 outline-none text-[9px]"></td>
+                    <td class="border p-1 text-center"><input type="checkbox" ${s.isLiveDone ? 'checked' : ''} onchange="updateSession('${id}', ${idx}, 'isLiveDone', this.checked)"></td>
+                    <td class="border p-1"><input type="text" value="${s.recordingLink || ''}" onchange="updateSession('${id}', ${idx}, 'recordingLink', this.value)" class="w-full bg-transparent p-1 outline-none text-[9px]"></td>
+                    <td class="border p-1 text-center"><input type="checkbox" ${s.isRecordingDone ? 'checked' : ''} onchange="updateSession('${id}', ${idx}, 'isRecordingDone', this.checked)"></td>
+                    <td class="border p-1 text-center bg-red-50"><input type="checkbox" ${s.isDelayed ? 'checked' : ''} onchange="updateSession('${id}', ${idx}, 'isDelayed', this.checked)"></td>
+                    <td class="border p-1 text-center bg-green-50"><input type="checkbox" ${s.isReplaced ? 'checked' : ''} onchange="updateSession('${id}', ${idx}, 'isReplaced', this.checked)"></td>
+                </tr>
+            `).join('');
+
+            const mk = t.manualKPI || {};
+            document.getElementById('kpi1-delay').value = mk.kpi1_delay || '';
+            document.getElementById('kpi1-ontime').value = mk.kpi1_ontime || '';
+            document.getElementById('kpi1-total').value = mk.kpi1_total || '';
+            document.getElementById('kpi1-pct').value = mk.kpi1_pct || '';
+            document.getElementById('kpi2-delay').value = mk.kpi2_delay || '';
+            document.getElementById('kpi2-replace').value = mk.kpi2_replace || '';
+            document.getElementById('kpi2-total').value = mk.kpi2_total || '';
+            document.getElementById('kpi2-pct').value = mk.kpi2_pct || '';
+        };
+
+        function populateTutorDropdown() {
+            const periodKey = `${currentYear}-${currentSem}`;
+            const tutors = allTutors.filter(t => t.period === periodKey);
+            const select = document.getElementById('select-tutor-monitor');
+            const currentVal = select.value;
+            select.innerHTML = '<option value="">Pilih Tutor...</option>' + 
+                tutors.map(t => `<option value="${t.id}">${t.name} (${t.course})</option>`).join('');
+            select.value = currentVal;
+        }
+
+        function updateDashboard() {
+            const periodKey = `${currentYear}-${currentSem}`;
+            const tutors = allTutors.filter(t => t.period === periodKey);
+            document.getElementById('stat-tutors').innerText = tutors.length;
+            document.getElementById('stat-current-sem').innerText = currentSem;
+            document.getElementById('stat-current-year').innerText = currentYear;
+        }
+
+        window.openTutorModal = () => { document.getElementById('tutor-form').reset(); document.getElementById('edit-tutor-id').value = ''; document.getElementById('tutor-modal').classList.remove('hidden'); };
+        window.closeTutorModal = () => { document.getElementById('tutor-modal').classList.add('hidden'); };
+        window.editTutor = (id) => { 
+            const t = allTutors.find(t => t.id === id);
+            document.getElementById('edit-tutor-id').value = t.id;
+            document.getElementById('tutor-name').value = t.name;
+            document.getElementById('tutor-course').value = t.course;
+            document.getElementById('tutor-id-num').value = t.tutorId;
+            document.getElementById('tutor-phone').value = t.phone || '';
+            document.getElementById('tutor-modal').classList.remove('hidden');
+        };
+
+        // Initialize Years
+        const yearSelect = document.getElementById('select-year');
+        for(let y=2025; y<=2033; y++) {
+            const opt = document.createElement('option');
+            opt.value = y; opt.innerText = y;
+            yearSelect.appendChild(opt);
+        }
+        yearSelect.value = currentYear;
+
+    </script>
+</body>
+</html>
